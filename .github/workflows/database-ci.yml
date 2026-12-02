@@ -14,6 +14,19 @@ on:
       - "playwright.config.ts"
       - "package.json"
       - ".github/workflows/database-ci.yml"
+  push:
+    branches: ["security/phase-1-hardening"]
+    paths:
+      - "supabase/**"
+      - "src/app/page.tsx"
+      - "src/app/management-panel.tsx"
+      - "src/app/assistant-panel.tsx"
+      - "src/app/api/assistant/route.ts"
+      - "src/lib/pos-idempotency.*"
+      - "tests/e2e/**"
+      - "playwright.config.ts"
+      - "package.json"
+      - ".github/workflows/database-ci.yml"
   workflow_dispatch:
 
 permissions:
