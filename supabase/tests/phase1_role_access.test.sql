@@ -1,6 +1,6 @@
 begin;
 
-select plan(13);
+select plan(14);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -76,8 +76,17 @@ select is(
 );
 select is(
   (select count(*)::integer from public.profiles),
+  4,
+  'manager sees the three suite profiles plus the synthetic CI bootstrap owner'
+);
+select is(
+  (select count(*)::integer from public.profiles where id in (
+    '00000000-0000-4000-8000-000000000091',
+    '00000000-0000-4000-8000-000000000092',
+    '00000000-0000-4000-8000-000000000093'
+  )),
   3,
-  'manager can see all staff profiles'
+  'manager sees every profile created by this role access suite'
 );
 select lives_ok(
   'select count(*) from public.get_products_management()',
