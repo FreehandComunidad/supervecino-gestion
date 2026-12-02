@@ -39,7 +39,7 @@ concurrency:
 jobs:
   isolated-database-and-e2e:
     name: Supabase + commercial flows on GitHub runner
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Checkout repository
