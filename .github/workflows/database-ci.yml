@@ -107,11 +107,27 @@ jobs:
       - name: Export only ephemeral local Supabase keys to this job
         shell: bash
         run: |
+          set -euo pipefail
           cd "$CI_SUPABASE_DIR"
-          supabase status --env --output-format text > "$RUNNER_TEMP/supabase-local.env"
+          LOCAL_ENV_FILE="$RUNNER_TEMP/supabase-local.env"
+
+          # Supabase CLI 2.122.1 supports "status -o env".
+          # The output comes only from the disposable local stack.
+          supabase status -o env > "$LOCAL_ENV_FILE"
+
+          # Load the CLI-generated KEY=value file without exposing secrets.
           set -a
-          source "$RUNNER_TEMP/supabase-local.env"
+          source "$LOCAL_ENV_FILE"
           set +a
+
+          required=(API_URL ANON_KEY SERVICE_ROLE_KEY)
+          for name in "${required[@]}"; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Missing required local Supabase variable: $name"
+              exit 1
+            fi
+          done
+
           {
             echo "SUPABASE_URL=$API_URL"
             echo "SUPABASE_ANON_KEY=$ANON_KEY"
@@ -122,6 +138,16 @@ jobs:
             echo "VERCEL_OIDC_TOKEN="
             echo "NEXT_TELEMETRY_DISABLED=1"
           } >> "$GITHUB_ENV"
+
+          # Validate presence and non-empty values without printing credentials.
+          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; do
+            value="${!name:-}"
+            if [[ -z "$value" ]]; then
+              echo "Export validation failed: $name is empty"
+              exit 1
+            fi
+            echo "Validated export: $name"
+          done
 
       - name: Install Chromium for browser-based commercial E2E
         run: npx playwright install --with-deps chromium
