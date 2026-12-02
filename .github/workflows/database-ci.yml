@@ -111,44 +111,64 @@ jobs:
           cd "$CI_SUPABASE_DIR"
           LOCAL_ENV_FILE="$RUNNER_TEMP/supabase-local.env"
 
-          # Supabase CLI 2.122.1 supports "status -o env".
-          # The output comes only from the disposable local stack.
+          # Supabase CLI 2.122.1 emits shell assignments with: status -o env.
+          # Capture only values from the disposable local stack.
           supabase status -o env > "$LOCAL_ENV_FILE"
 
-          # Load the CLI-generated KEY=value file without exposing secrets.
-          set -a
-          source "$LOCAL_ENV_FILE"
-          set +a
+          # Parse KEY=VALUE output without eval/source and normalize CLI names.
+          read_local_value() {
+            local key="$1"
+            local line value
+            line="$(grep -m1 -E "^(${key})=" "$LOCAL_ENV_FILE" || true)"
+            [[ -n "$line" ]] || return 1
+            value="${line#*=}"
+            value="${value%\"}"
+            value="${value#\"}"
+            printf '%s' "$value"
+          }
 
-          required=(API_URL ANON_KEY SERVICE_ROLE_KEY)
-          for name in "${required[@]}"; do
+          API_URL="$(read_local_value API_URL || true)"
+          ANON_KEY="$(read_local_value ANON_KEY || true)"
+          SERVICE_ROLE_KEY="$(read_local_value SERVICE_ROLE_KEY || true)"
+          PUBLISHABLE_KEY="$(read_local_value PUBLISHABLE_KEY || true)"
+
+          # Some CLI output formats expose publishable key under an alternate name.
+          if [[ -z "$PUBLISHABLE_KEY" ]]; then
+            PUBLISHABLE_KEY="$(read_local_value PUBLISHABLE_DEFAULT_KEY || true)"
+          fi
+
+          required_values=(API_URL ANON_KEY SERVICE_ROLE_KEY)
+          for name in "${required_values[@]}"; do
             if [[ -z "${!name:-}" ]]; then
               echo "Missing required local Supabase variable: $name"
+              echo "Available variable names (values intentionally hidden):"
+              sed -E 's/=.*$/=[REDACTED]/' "$LOCAL_ENV_FILE" | cut -d= -f1
               exit 1
             fi
           done
 
+          NEXT_PUBLIC_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}"
           {
             echo "SUPABASE_URL=$API_URL"
             echo "SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
-            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$NEXT_PUBLIC_KEY"
             echo "AI_GATEWAY_API_KEY="
             echo "VERCEL_OIDC_TOKEN="
             echo "NEXT_TELEMETRY_DISABLED=1"
           } >> "$GITHUB_ENV"
 
-          # Validate presence and non-empty values without printing credentials.
+          # Validate normalized exports without printing credential values.
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export NEXT_PUBLIC_SUPABASE_URL="$API_URL"
+          export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$NEXT_PUBLIC_KEY"
           for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; do
-            value="${!name:-}"
-            if [[ -z "$value" ]]; then
-              echo "Export validation failed: $name is empty"
-              exit 1
-            fi
+            [[ -n "${!name}" ]] || { echo "Export validation failed: $name"; exit 1; }
             echo "Validated export: $name"
           done
-
       - name: Install Chromium for browser-based commercial E2E
         run: npx playwright install --with-deps chromium
 
